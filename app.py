@@ -249,6 +249,7 @@ import psycopg2.extras
 
 
 @contextmanager
+@contextmanager
 def db(path=None):
     db_url = ""
     try:
@@ -257,14 +258,16 @@ def db(path=None):
         db_url = os.environ.get("SUPABASE_DB_URL", "")
     if not db_url:
         raise RuntimeError("SUPABASE_DB_URL bulunamadı. Streamlit Secrets ayarını kontrol edin.")
-    conn = psycopg2.connect(db_url, cursor_factory=psycopg2.extras.RealDictCursor)
+    conn = psycopg2.connect(db_url)
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
-        yield conn
+        yield cur
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
+        cur.close()
         conn.close()
 
 

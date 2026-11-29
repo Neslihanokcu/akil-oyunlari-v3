@@ -244,11 +244,20 @@ def active_db_path():
     return _demo_path() if st.session_state.get("mode") == "demo" else DB_PATH
 
 
+import psycopg2
+import psycopg2.extras
+
+
 @contextmanager
 def db(path=None):
-    conn = sqlite3.connect(path or active_db_path())
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    db_url = ""
+    try:
+        db_url = st.secrets.get("SUPABASE_DB_URL", "")
+    except Exception:
+        db_url = os.environ.get("SUPABASE_DB_URL", "")
+    if not db_url:
+        raise RuntimeError("SUPABASE_DB_URL bulunamadı. Streamlit Secrets ayarını kontrol edin.")
+    conn = psycopg2.connect(db_url, cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         yield conn
         conn.commit()
@@ -260,23 +269,19 @@ def db(path=None):
 
 
 def _backup_before_migration():
-    if active_db_path() != DB_PATH or not os.path.exists(DB_PATH):
-        return
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        try:
-            cols = [r[1] for r in conn.execute("PRAGMA table_info(students)")]
-        finally:
-            conn.close()
-        if cols and "arsiv" not in cols:
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            shutil.copy2(DB_PATH, os.path.join(BASE_DIR, f"akil_oyunlari_yedek_{stamp}.db"))
-    except (OSError, sqlite3.Error):
-        pass
+    # Veriler artık Supabase PostgreSQL üzerinde tutuluyor.
+    return
 
 
 def _migrate(c):
-    cols = {r["name"] for r in c.execute("PRAGMA table_info(students)")}
+    c.execute(
+        """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'students'
+        """
+    )
+    cols = {r["column_name"] for r in c.fetchall()}
     if "arsiv" not in cols:
         c.execute("ALTER TABLE students ADD COLUMN arsiv INTEGER NOT NULL DEFAULT 0")
     if "arsiv_tarih" not in cols:
@@ -287,90 +292,16 @@ def _migrate(c):
 
 
 def init_db():
-    _backup_before_migration()
     with db() as c:
-        c.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS settings (
-                key TEXT PRIMARY KEY, value TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS students (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ogrenci_no TEXT UNIQUE,
-                ad_soyad TEXT NOT NULL,
-                sinif INTEGER NOT NULL,
-                sube TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS games (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ad TEXT NOT NULL UNIQUE,
-                kategori TEXT NOT NULL,
-                varsayilan INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS matches (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                tarih TEXT NOT NULL,
-                game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-                p1_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                p2_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                sonuc TEXT NOT NULL CHECK (sonuc IN ('1','2','D')),
-                CHECK (p1_id <> p2_id)
-            );
-            CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(game_id);
-            CREATE INDEX IF NOT EXISTS idx_students_sb ON students(sinif, sube);
-
-            CREATE TABLE IF NOT EXISTS progress (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-                kart INTEGER,
-                seviye TEXT,
-                tarih TEXT NOT NULL,
-                kaynak TEXT NOT NULL DEFAULT 'manuel',
-                donem TEXT
-            );
-            CREATE INDEX IF NOT EXISTS idx_progress_sg ON progress(student_id, game_id);
-
-            CREATE TABLE IF NOT EXISTS game_groups (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ad TEXT NOT NULL,
-                game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-                turnuva TEXT NOT NULL DEFAULT '',
-                tarih TEXT NOT NULL,
-                UNIQUE (game_id, turnuva, ad)
-            );
-            CREATE TABLE IF NOT EXISTS group_members (
-                group_id INTEGER NOT NULL REFERENCES game_groups(id) ON DELETE CASCADE,
-                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                PRIMARY KEY (group_id, student_id)
-            );
-            CREATE TABLE IF NOT EXISTS group_scores (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                group_id INTEGER NOT NULL REFERENCES game_groups(id) ON DELETE CASCADE,
-                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                tarih TEXT NOT NULL,
-                tur TEXT NOT NULL DEFAULT '',
-                kart INTEGER NOT NULL DEFAULT 0,
-                puan INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE INDEX IF NOT EXISTS idx_gscores_group ON group_scores(group_id);
-            CREATE INDEX IF NOT EXISTS idx_gscores_student ON group_scores(student_id);
-
-            CREATE TABLE IF NOT EXISTS waitlist (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ad_soyad TEXT NOT NULL,
-                eposta TEXT NOT NULL UNIQUE,
-                kurum TEXT NOT NULL,
-                kvkk_onay INTEGER NOT NULL DEFAULT 0,
-                kayit_tarihi TEXT NOT NULL
-            );
-            """
-        )
         _migrate(c)
         for kategori, oyunlar in GAME_LIBRARY.items():
             for ad in oyunlar:
                 c.execute(
-                    "INSERT OR IGNORE INTO games (ad, kategori, varsayilan) VALUES (?,?,1)",
+                    """
+                    INSERT INTO games (ad, kategori, varsayilan)
+                    VALUES (%s, %s, 1)
+                    ON CONFLICT (ad) DO NOTHING
+                    """,
                     (ad, kategori),
                 )
     if _get_setting("admin_pin") is None:
@@ -379,15 +310,19 @@ def init_db():
 
 def _get_setting(key):
     with db() as c:
-        row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        c.execute("SELECT value FROM settings WHERE key = %s", (key,))
+        row = c.fetchone()
     return row["value"] if row else None
 
 
 def _set_setting(key, value):
     with db() as c:
         c.execute(
-            "INSERT INTO settings (key, value) VALUES (?,?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            """
+            INSERT INTO settings (key, value)
+            VALUES (%s, %s)
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+            """,
             (key, value),
         )
 
@@ -461,18 +396,23 @@ def _sort_students(df):
 
 
 def load_students(durum="aktif"):
-    where = {"aktif": "WHERE arsiv=0", "arsiv": "WHERE arsiv=1"}.get(durum, "")
+    where = {"aktif": "WHERE arsiv = 0", "arsiv": "WHERE arsiv = 1"}.get(durum, "")
     with db() as c:
-        df = pd.read_sql_query(
+        c.execute(
             "SELECT id, ogrenci_no, ad_soyad, sinif, sube, arsiv, arsiv_tarih, arsiv_notu "
-            f"FROM students {where}", c
+            f"FROM students {where}"
         )
+        rows = c.fetchall()
+    df = pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["id", "ogrenci_no", "ad_soyad", "sinif", "sube", "arsiv", "arsiv_tarih", "arsiv_notu"]
+    )
     return _sort_students(df)
 
 
 def _dup_no_message(no):
     with db() as c:
-        row = c.execute("SELECT arsiv FROM students WHERE ogrenci_no=?", (no,)).fetchone()
+        c.execute("SELECT arsiv FROM students WHERE ogrenci_no = %s", (no,))
+        row = c.fetchone()
     if row and row["arsiv"]:
         return "Bu numara arşivdeki bir öğrenciye ait. Yönetici Paneli > Arşiv bölümünden geri alabilirsiniz."
     return None
@@ -486,14 +426,22 @@ def add_student(ogrenci_no, ad_soyad, sinif, sube):
         return False, "Ad Soyad ve Şube boş bırakılamaz."
     try:
         with db() as c:
-            cur = c.execute(
-                "INSERT INTO students (ogrenci_no, ad_soyad, sinif, sube) VALUES (?,?,?,?)",
+            c.execute(
+                """
+                INSERT INTO students (ogrenci_no, ad_soyad, sinif, sube)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id
+                """,
                 (ogrenci_no.strip() or None, ad_soyad, int(sinif), sube),
             )
+            new_id = c.fetchone()["id"]
             if not ogrenci_no.strip():
-                c.execute("UPDATE students SET ogrenci_no=? WHERE id=?", (f"OG{cur.lastrowid:04d}", cur.lastrowid))
+                c.execute(
+                    "UPDATE students SET ogrenci_no = %s WHERE id = %s",
+                    (f"OG{new_id:04d}", new_id),
+                )
         return True, f"{ad_soyad} eklendi."
-    except sqlite3.IntegrityError:
+    except psycopg2.IntegrityError:
         return False, _dup_no_message(ogrenci_no.strip()) or "Bu öğrenci numarası zaten kayıtlı."
 
 
@@ -506,18 +454,22 @@ def update_student(sid, ogrenci_no, ad_soyad, sinif, sube):
     try:
         with db() as c:
             c.execute(
-                "UPDATE students SET ogrenci_no=?, ad_soyad=?, sinif=?, sube=? WHERE id=?",
+                """
+                UPDATE students
+                SET ogrenci_no = %s, ad_soyad = %s, sinif = %s, sube = %s
+                WHERE id = %s
+                """,
                 (ogrenci_no.strip(), ad_soyad, int(sinif), sube, int(sid)),
             )
         return True, "Öğrenci bilgileri güncellendi."
-    except sqlite3.IntegrityError:
+    except psycopg2.IntegrityError:
         return False, _dup_no_message(ogrenci_no.strip()) or "Bu öğrenci numarası başka bir öğrenciye ait."
 
 
 def delete_student(sid):
     require_admin()
     with db() as c:
-        c.execute("DELETE FROM students WHERE id=?", (int(sid),))
+        c.execute("DELETE FROM students WHERE id = %s", (int(sid),))
 
 
 _ALIAS_ID = {"ogrenciid", "ogrencino", "ogrno", "okulno", "no", "id", "numara", "ogrencinumarasi"}

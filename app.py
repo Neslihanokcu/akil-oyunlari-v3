@@ -249,7 +249,6 @@ import psycopg2.extras
 
 
 @contextmanager
-@contextmanager
 def db(path=None):
     db_url = ""
     try:

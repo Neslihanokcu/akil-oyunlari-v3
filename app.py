@@ -741,7 +741,9 @@ def restore_students(ids):
 
 def count_archived():
     with db() as c:
-        return int(c.execute("SELECT COUNT(*) FROM students WHERE arsiv=1").fetchone()[0])
+        c.execute("SELECT COUNT(*) AS cnt FROM students WHERE arsiv = %s", (1,))
+        row = c.fetchone()
+    return int(row["cnt"]) if row else 0
 
 
 def archived_data_summary():

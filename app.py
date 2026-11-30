@@ -659,19 +659,17 @@ def delete_all_matches():
         c.execute("DELETE FROM matches")
 
 
-def load_matches(game_id=None, active_only=False):
-    sql = "SELECT id, tarih, game_id, p1_id, p2_id, sonuc FROM matches"
-    conds, params = [], []
-    if game_id is not None:
-        conds.append("game_id=?")
-        params.append(int(game_id))
+def load_matches(active_only=True):
+    sql = "SELECT * FROM matches"
+    params = []
     if active_only:
-        conds.append("(p1_id IN (SELECT id FROM students WHERE arsiv=0) OR p2_id IN (SELECT id FROM students WHERE arsiv=0))")
-    if conds:
-        sql += " WHERE " + " AND ".join(conds)
+        sql += " WHERE aktif = %s"
+        params.append(1)
+    sql += " ORDER BY id DESC"
     with db() as c:
-        return pd.read_sql_query(sql + " ORDER BY id DESC", c, params=params)
-
+        c.execute(sql, tuple(params))
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 def match_history(game_id=None, newest_first=True, include_archived=False):
     sql = (

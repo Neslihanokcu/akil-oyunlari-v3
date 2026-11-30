@@ -660,13 +660,23 @@ def delete_all_matches():
 
 
 def load_matches(active_only=True):
-    sql = "SELECT * FROM matches"
-    params = []
-    if active_only:
-        sql += " WHERE aktif = %s"
-        params.append(1)
-    sql += " ORDER BY id DESC"
     with db() as c:
+        c.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_name = 'matches' AND column_name = 'aktif'
+            """
+        )
+        has_aktif = c.fetchone() is not None
+
+        sql = "SELECT * FROM matches"
+        params = []
+        if active_only and has_aktif:
+            sql += " WHERE aktif = %s"
+            params.append(1)
+        sql += " ORDER BY id DESC"
+
         c.execute(sql, tuple(params))
         rows = c.fetchall()
     return pd.DataFrame(rows) if rows else pd.DataFrame()

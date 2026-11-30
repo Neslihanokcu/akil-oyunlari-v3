@@ -591,7 +591,9 @@ def import_students(df, replace=False):
 
 def load_games():
     with db() as c:
-        return pd.read_sql_query("SELECT id, ad, kategori, varsayilan FROM games ORDER BY kategori, id", c)
+        c.execute("SELECT id, ad, kategori, varsayilan FROM games ORDER BY kategori, id")
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["id", "ad", "kategori", "varsayilan"])
 
 
 def add_game(ad, kategori):

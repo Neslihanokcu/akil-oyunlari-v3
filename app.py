@@ -662,6 +662,7 @@ def delete_all_matches():
         c.execute("DELETE FROM matches")
 
 
+@st.cache_data(ttl=20, show_spinner=False)
 def load_matches(active_only=True):
     with db() as c:
         c.execute(

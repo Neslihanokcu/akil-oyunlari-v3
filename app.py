@@ -750,13 +750,16 @@ def count_archived():
 
 def archived_data_summary():
     with db() as c:
-        return pd.read_sql_query(
+        c.execute(
             "SELECT s.id AS id, "
             "(SELECT COUNT(*) FROM matches m WHERE m.p1_id=s.id OR m.p2_id=s.id) AS mac, "
             "(SELECT COUNT(*) FROM progress p WHERE p.student_id=s.id) AS ilerleme, "
             "(SELECT COUNT(*) FROM group_scores g WHERE g.student_id=s.id) AS grup_skoru "
-            "FROM students s WHERE s.arsiv=1", c,
+            "FROM students s WHERE s.arsiv = %s",
+            (1,),
         )
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["id", "mac", "ilerleme", "grup_skoru"])
 
 
 def save_progress(student_id, game_id, kart, seviye, tarih=None, kaynak="manuel", donem=None):
@@ -789,15 +792,19 @@ def load_progress(game_id=None, student_id=None):
     )
     conds, params = [], []
     if game_id is not None:
-        conds.append("p.game_id=?")
+        conds.append("p.game_id = %s")
         params.append(int(game_id))
     if student_id is not None:
-        conds.append("p.student_id=?")
+        conds.append("p.student_id = %s")
         params.append(int(student_id))
     if conds:
         sql += " WHERE " + " AND ".join(conds)
     with db() as c:
-        return pd.read_sql_query(sql, c, params=params)
+        c.execute(sql, tuple(params))
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["id", "student_id", "game_id", "oyun", "kategori", "kart", "seviye", "tarih", "kaynak", "donem"]
+    )
 
 
 def latest_progress(df):
@@ -1033,26 +1040,36 @@ def delete_group(gid):
 
 def load_groups():
     with db() as c:
-        return pd.read_sql_query(
+        c.execute(
             "SELECT gg.id AS id, gg.ad AS ad, gg.turnuva AS turnuva, gg.tarih AS tarih, gg.game_id AS game_id, "
             "g.ad AS oyun, "
             "(SELECT COUNT(*) FROM group_members gm JOIN students s ON s.id=gm.student_id "
-            " WHERE gm.group_id=gg.id AND s.arsiv=0) AS uye "
-            "FROM game_groups gg JOIN games g ON g.id=gg.game_id ORDER BY gg.tarih DESC, gg.id DESC", c)
-
-
+            " WHERE gm.group_id=gg.id AND s.arsiv = %s) AS uye "
+            "FROM game_groups gg JOIN games g ON g.id=gg.game_id ORDER BY gg.tarih DESC, gg.id DESC",
+            (0,),
+        )
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["id", "ad", "turnuva", "tarih", "game_id", "oyun", "uye"]
+    )
+    
 def group_label(r):
     return f"{r.oyun} · " + (f"{r.turnuva} · " if r.turnuva else "") + f"{r.ad}"
 
 
 def group_members_df(gid):
     with db() as c:
-        df = pd.read_sql_query(
+        c.execute(
             "SELECT s.id AS id, s.ogrenci_no AS ogrenci_no, s.ad_soyad AS ad_soyad, s.sinif AS sinif, s.sube AS sube "
             "FROM group_members gm JOIN students s ON s.id=gm.student_id "
-            "WHERE gm.group_id=? AND s.arsiv=0", c, params=[int(gid)])
+            "WHERE gm.group_id = %s AND s.arsiv = %s",
+            (int(gid), 0),
+        )
+        rows = c.fetchall()
+    df = pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["id", "ogrenci_no", "ad_soyad", "sinif", "sube"]
+    )
     return _sort_students(df)
-
 
 def save_group_scores(gid, rows, tarih=None, tur=""):
     require_admin()
@@ -1088,14 +1105,21 @@ def delete_group_score(sid):
 
 def group_scores_df():
     with db() as c:
-        return pd.read_sql_query(
+        c.execute(
             "SELECT sc.id AS id, sc.tarih AS tarih, sc.tur AS tur, sc.kart AS kart, sc.puan AS puan, "
             "sc.student_id AS student_id, sc.group_id AS group_id, gg.ad AS grup, gg.turnuva AS turnuva, "
             "gg.game_id AS game_id, g.ad AS oyun, s.ad_soyad AS ad_soyad, s.sinif AS sinif, s.sube AS sube, "
             "s.arsiv AS arsiv "
             "FROM group_scores sc JOIN game_groups gg ON gg.id=sc.group_id JOIN games g ON g.id=gg.game_id "
-            "JOIN students s ON s.id=sc.student_id ORDER BY sc.tarih DESC, sc.id DESC", c)
-
+            "JOIN students s ON s.id=sc.student_id ORDER BY sc.tarih DESC, sc.id DESC"
+        )
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=[
+            "id", "tarih", "tur", "kart", "puan", "student_id", "group_id",
+            "grup", "turnuva", "game_id", "oyun", "ad_soyad", "sinif", "sube", "arsiv"
+        ]
+    )
 
 def player_standings(sc, key="puan"):
     cols = ["Sıra", "Ad Soyad", "Sınıf", "Şube", "Kayıt", "Kart", "Puan"]
@@ -2742,9 +2766,11 @@ def add_waitlist(ad_soyad, eposta, kurum, kvkk_onay):
 def load_waitlist():
     require_admin()
     with db() as c:
-        return pd.read_sql_query(
-            "SELECT id, ad_soyad, eposta, kurum, kayit_tarihi FROM waitlist ORDER BY id DESC", c
-        )
+        c.execute("SELECT id, ad_soyad, eposta, kurum, kayit_tarihi FROM waitlist ORDER BY id DESC")
+        rows = c.fetchall()
+    return pd.DataFrame(rows) if rows else pd.DataFrame(
+        columns=["id", "ad_soyad", "eposta", "kurum", "kayit_tarihi"]
+    )
 
 
 def delete_waitlist(wid):

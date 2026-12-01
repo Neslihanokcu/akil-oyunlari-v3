@@ -2045,13 +2045,25 @@ def page_library():
     hero("Oyun Kütüphanesi", "Kategorilere göre akıl ve zeka oyunları", "🎲")
     games = load_games()
     with db() as c:
-        cnt = dict(c.execute(
-            "SELECT game_id, COUNT(*) FROM matches WHERE p1_id IN (SELECT id FROM students WHERE arsiv=0) "
-            "OR p2_id IN (SELECT id FROM students WHERE arsiv=0) GROUP BY game_id").fetchall())
-        pcnt = dict(c.execute(
-            "SELECT p.game_id, COUNT(DISTINCT p.student_id) FROM progress p JOIN students s ON s.id=p.student_id "
-            "WHERE s.arsiv=0 GROUP BY p.game_id").fetchall())
-        gcnt = dict(c.execute("SELECT game_id, COUNT(*) FROM game_groups GROUP BY game_id").fetchall())
+        c.execute(
+            "SELECT game_id, COUNT(*) AS cnt FROM matches "
+            "WHERE p1_id IN (SELECT id FROM students WHERE arsiv = %s) "
+            "OR p2_id IN (SELECT id FROM students WHERE arsiv = %s) GROUP BY game_id",
+            (0, 0),
+        )
+        cnt = {r["game_id"]: r["cnt"] for r in c.fetchall()}
+
+        c.execute(
+            "SELECT p.game_id, COUNT(DISTINCT p.student_id) AS cnt "
+            "FROM progress p JOIN students s ON s.id=p.student_id "
+            "WHERE s.arsiv = %s GROUP BY p.game_id",
+            (0,),
+        )
+        pcnt = {r["game_id"]: r["cnt"] for r in c.fetchall()}
+
+        c.execute("SELECT game_id, COUNT(*) AS cnt FROM game_groups GROUP BY game_id")
+        gcnt = {r["game_id"]: r["cnt"] for r in c.fetchall()}
+
     cols = st.columns(3)
     for col, kategori in zip(cols, GAME_LIBRARY.keys()):
         sub = games[games.kategori == kategori]
@@ -2072,7 +2084,6 @@ def page_library():
         st.markdown("".join(f'<span class="chip">{esc(r.ad)}</span>' for r in games[games.kategori == k].itertuples()),
                     unsafe_allow_html=True)
     st.caption("İkili oyunlar maç girişiyle, bireysel oyunlar kart/seviye ilerlemesiyle, toplu oyunlar grup ve turnuva skorlarıyla takip edilir.")
-
 
 def _game_label_map(games):
     order = {INDIV_CATEGORY: 0, GROUP_CATEGORY: 1}

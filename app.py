@@ -396,6 +396,7 @@ def _sort_students(df):
     return df.iloc[order].reset_index(drop=True)
 
 
+@st.cache_data(ttl=20, show_spinner=False)
 def load_students(durum="aktif"):
     where = {"aktif": "WHERE arsiv = 0", "arsiv": "WHERE arsiv = 1"}.get(durum, "")
     with db() as c:

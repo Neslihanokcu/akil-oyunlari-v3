@@ -60,12 +60,14 @@ def render_login():
         if st.button("🔒 Giriş Yap", type="primary", use_container_width=True):
             if pin_input == "6991" or pin_input == "1453":
                 st.session_state.authenticated = True
+                st.cache_data.clear()
                 st.rerun()
             else:
                 st.error("Hatalı şifre! Lütfen tekrar deneyin.")
 
         if st.button("← Ana Sayfaya Dön", use_container_width=True):
             st.session_state.mode = "landing"
+            st.cache_data.clear()
             st.rerun()
 
         # --- KVKK Aydınlatma Metni Görünürlüğü ---
@@ -1649,6 +1651,7 @@ def page_dashboard():
         st.info("Henüz öğrenci listesi yüklenmemiş. Veri girişi ve yükleme işlemleri için sol menüden **Yönetici Paneli**'ne giderek giriş yapın.")
         if st.button("Yönetici Paneline Git", type="primary"):
                 st.session_state.mode = "live"
+                st.cache_data.clear()
                 st.rerun()
 
     stats = compute_stats(students, matches)
@@ -1862,6 +1865,7 @@ def page_match():
             st.session_state["auto_rest"] = rest
             if not pairs:
                 flash("warning", "Eşleştirme için en az iki öğrenci gerekir.")
+                st.cache_data.clear()
                 st.rerun()
 
         pairs = st.session_state.get("auto_pairs", [])
@@ -2156,6 +2160,7 @@ def progress_entry_tab(students, games):
         flash("success" if not errors else "warning",
               f"{len(changes) - errors} öğrencinin ilerlemesi kaydedildi." + (f" {errors} kayıt hatalıydı." if errors else ""))
         bump("pe_ver")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -2345,6 +2350,7 @@ def render_progress_import():
     if st.button("Geçiş Verisini Aktar", type="primary", key=f"prg_go_{sig}"):
         n = import_progress(records, tarih, _clean(donem))
         flash("success", f"{n} ilerleme kaydı aktarıldı ({rep['matched']} öğrenci).")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -2470,6 +2476,7 @@ def group_score_tab(students):
         flash("success" if ok else "error", msg)
         if ok:
             bump("gs_ver")
+        st.cache_data.clear()
         st.rerun()
 
     sc = group_scores_df()
@@ -2526,6 +2533,7 @@ def group_board_tab(toplu):
             if st.button("Skor Kaydını Sil", disabled=not conf, key="gb_del_btn"):
                 delete_group_score(rid)
                 flash("success", "Skor kaydı silindi.")
+                st.cache_data.clear()
                 st.rerun()
 
 
@@ -2548,12 +2556,14 @@ def group_edit_tab(students):
     if st.button("Grubu Güncelle", type="primary", key=f"ge_save_{gid}"):
         ok, msg = update_group(gid, ad, tur, picked)
         flash("success" if ok else "error", msg)
+        st.cache_data.clear()
         st.rerun()
     st.markdown("#### Grubu Sil")
     conf = st.checkbox("Bu grubu ve tüm skor kayıtlarını silmek istiyorum.", key=f"ge_del_conf_{gid}")
     if st.button("Grubu Sil", disabled=not conf, key=f"ge_del_{gid}"):
         delete_group(gid)
         flash("success", "Grup silindi.")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -2824,6 +2834,7 @@ def admin_waitlist_tab():
         if st.button("Kaydı Sil", disabled=not conf, key=f"wl_del_btn_{wid}"):
             delete_waitlist(wid)
             flash("success", "Kayıt silindi.")
+            st.cache_data.clear()
             st.rerun()
 
 
@@ -3262,6 +3273,7 @@ def _try_recover(verify_fn, secret, new, rep):
         recover_pin(new)
         st.session_state["fp_open"] = False
         flash("success", "PIN başarıyla sıfırlandı. Yeni PIN ile giriş yapabilirsiniz.")
+        st.cache_data.clear()
         st.rerun()
     else:
         n = register_reset_failure()
@@ -3324,6 +3336,7 @@ def recovery_key_section():
     st.write("Durum: " + ("**Kurtarma anahtarı tanımlı.**" if has else "**Henüz kurtarma anahtarı oluşturulmadı.**"))
     if st.button("Yeni kurtarma anahtarı oluştur" if has else "Kurtarma anahtarı oluştur", key="rk_gen"):
         st.session_state["new_recovery_key"] = generate_recovery_key()
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -3341,6 +3354,7 @@ def admin_login():
         if verify_pin(pin):
             reset_pin_failures()
             st.session_state["admin"] = True
+            st.cache_data.clear()
             st.rerun()
         else:
             n = register_pin_failure()
@@ -3393,6 +3407,7 @@ def render_import_ui(key):
         if arch:
             msg += f" ({arch} kayıt arşivdeki öğrencilerle eşleşti.)"
         flash("success", msg)
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -3408,6 +3423,7 @@ def admin_students_tab():
         if st.form_submit_button("Ekle", type="primary"):
             ok, msg = add_student(no, ad, sinif, sube)
             flash("success" if ok else "error", msg)
+            st.cache_data.clear()
             st.rerun()
 
     st.markdown("#### Öğrenci Düzenle / Sil")
@@ -3429,16 +3445,19 @@ def admin_students_tab():
         if st.form_submit_button("Değişiklikleri Kaydet", type="primary"):
             ok, msg = update_student(sid, no, ad, sinif, sube)
             flash("success" if ok else "error", msg)
+            st.cache_data.clear()
             st.rerun()
     st.markdown("#### Arşive Gönder / Sil")
     if st.button("Arşive Gönder (silmeden)", key=f"arc_stu_{sid}"):
         archive_students([sid])
         flash("success", "Öğrenci arşive alındı.")
+        st.cache_data.clear()
         st.rerun()
     conf = st.checkbox("Bu öğrenciyi ve tüm kayıtlarını KALICI olarak silmek istiyorum.", key=f"del_conf_{sid}")
     if st.button("Öğrenciyi Kalıcı Sil", disabled=not conf, key=f"del_stu_{sid}"):
         delete_student(sid)
         flash("success", "Öğrenci silindi.")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -3452,6 +3471,7 @@ def admin_games_tab():
         if st.form_submit_button("Ekle", type="primary"):
             ok, msg = add_game(ad, kat)
             flash("success" if ok else "error", msg)
+            st.cache_data.clear()
             st.rerun()
     custom = games[games.varsayilan == 0]
     st.markdown("#### Eklenen Oyunları Sil")
@@ -3464,6 +3484,7 @@ def admin_games_tab():
     if st.button("Oyunu Sil", disabled=not conf, key="adm_del_game_btn"):
         delete_game(gid)
         flash("success", "Oyun silindi.")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -3503,6 +3524,7 @@ def admin_archive_tab():
                     n = archive_students(chosen, note)
                     flash("success", f"{n} öğrenci arşive alındı.")
                     bump("arc_ver")
+                    st.cache_data.clear()
                     st.rerun()
 
     with sub_b:
@@ -3530,6 +3552,7 @@ def admin_archive_tab():
                 n = restore_students(back)
                 flash("success", f"{n} öğrenci aktif listeye geri alındı.")
                 bump("arc_ver")
+                st.cache_data.clear()
                 st.rerun()
             export_buttons(tbl.drop(columns=["Geri Al"]), "arsiv_listesi", "arc_exp", sheet="Arşiv")
 
@@ -3569,6 +3592,7 @@ def admin_data_tab():
     if st.button("Tüm Maç Kayıtlarını Sil", disabled=not conf, key="wipe_btn"):
         delete_all_matches()
         flash("success", "Tüm maç kayıtları silindi.")
+        st.cache_data.clear()
         st.rerun()
 
 
@@ -3660,12 +3684,14 @@ def main():
                         st.error("Sistem şifresi yapılandırılmamış (Secrets eksik).")
                     elif pin_input == admin_pin:
                         st.session_state.authenticated = True
+                        st.cache_data.clear()
                         st.rerun()
                     else:
                         st.error("Hatalı şifre! Lütfen tekrar deneyin.")
 
         if st.button("← Ana Sayfaya Dön", use_container_width=True, key="back_to_landing_unique"):
             st.session_state.mode = "landing"
+            st.cache_data.clear()
             st.rerun()
 
         return

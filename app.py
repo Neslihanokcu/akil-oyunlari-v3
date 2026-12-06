@@ -256,9 +256,17 @@ def _get_pg_conn():
         db_url = st.secrets.get("SUPABASE_DB_URL", "")
     except Exception:
         db_url = os.environ.get("SUPABASE_DB_URL", "")
+    db_url = (db_url or "").strip()
     if not db_url:
         raise RuntimeError("SUPABASE_DB_URL bulunamadı.")
-    return psycopg2.connect(db_url, connect_timeout=10)
+    if "sslmode=" not in db_url:
+        sep = "&" if "?" in db_url else "?"
+        db_url = f"{db_url}{sep}sslmode=require"
+    try:
+        return psycopg2.connect(db_url, connect_timeout=15)
+    except psycopg2.OperationalError:
+        time.sleep(1.5)
+        return psycopg2.connect(db_url, connect_timeout=15)
 
 
 @contextmanager

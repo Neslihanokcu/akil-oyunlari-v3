@@ -247,16 +247,29 @@ def active_db_path():
 import psycopg2
 import psycopg2.extras
 
-@contextmanager
-def db(path=None):
+@st.cache_resource(show_spinner=False)
+def _get_pg_conn():
     db_url = ""
     try:
         db_url = st.secrets.get("SUPABASE_DB_URL", "")
     except Exception:
         db_url = os.environ.get("SUPABASE_DB_URL", "")
     if not db_url:
-        raise RuntimeError("SUPABASE_DB_URL bulunamadı. Streamlit Secrets ayarını kontrol edin.")
-    conn = psycopg2.connect(db_url)
+        raise RuntimeError("SUPABASE_DB_URL bulunamadı.")
+    return psycopg2.connect(db_url, connect_timeout=10)
+
+
+@contextmanager
+def db(path=None):
+    conn = _get_pg_conn()
+    if conn.closed:
+        _get_pg_conn.clear()
+        conn = _get_pg_conn()
+    try:
+        conn.rollback()
+    except Exception:
+        _get_pg_conn.clear()
+        conn = _get_pg_conn()
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         yield cur
@@ -266,7 +279,6 @@ def db(path=None):
         raise
     finally:
         cur.close()
-        conn.close()
 
 
 def _backup_before_migration():
@@ -291,7 +303,7 @@ def _migrate(c):
         c.execute("ALTER TABLE students ADD COLUMN arsiv_notu TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS idx_students_arsiv ON students(arsiv)")
 
-
+@st.cache_resource(show_spinner=False)
 def init_db():
     with db() as c:
         _migrate(c)
@@ -396,7 +408,7 @@ def _sort_students(df):
     return df.iloc[order].reset_index(drop=True)
 
 
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def load_students(durum="aktif"):
     where = {"aktif": "WHERE arsiv = 0", "arsiv": "WHERE arsiv = 1"}.get(durum, "")
     with db() as c:
@@ -589,7 +601,7 @@ def import_students(df, replace=False):
                 added += 1
     return added, updated, skipped, arch
 
-
+@st.cache_data(ttl=60, show_spinner=False)
 def load_games():
     with db() as c:
         c.execute("SELECT id, ad, kategori, varsayilan FROM games ORDER BY kategori, id")
@@ -662,7 +674,7 @@ def delete_all_matches():
         c.execute("DELETE FROM matches")
 
 
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def load_matches(active_only=True):
     with db() as c:
         c.execute(
@@ -785,7 +797,7 @@ def save_progress(student_id, game_id, kart, seviye, tarih=None, kaynak="manuel"
         )
     return True, "Kaydedildi."
 
-
+@st.cache_data(ttl=60, show_spinner=False)
 def load_progress(game_id=None, student_id=None):
     sql = (
         "SELECT p.id AS id, p.student_id AS student_id, p.game_id AS game_id, g.ad AS oyun, g.kategori AS kategori, "
@@ -1039,7 +1051,7 @@ def delete_group(gid):
     with db() as c:
         c.execute("DELETE FROM game_groups WHERE id=?", (int(gid),))
 
-
+@st.cache_data(ttl=60, show_spinner=False)
 def load_groups():
     with db() as c:
         c.execute(

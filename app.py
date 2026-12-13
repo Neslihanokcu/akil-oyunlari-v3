@@ -582,17 +582,19 @@ def import_students(df, replace=False):
             if no:
                 row = c.execute("SELECT id, arsiv FROM students WHERE ogrenci_no=%s", (no,)).fetchone()
                 if row:
-                    arch += int(row["arsiv"] or 0)
+                    arsiv_val = row["arsiv"] if hasattr(row, "keys") or isinstance(row, dict) else row[1]
+                    row_id = row["id"] if hasattr(row, "keys") or isinstance(row, dict) else row[0]
+                    arch += int(arsiv_val or 0)
                     c.execute(
                         "UPDATE students SET ad_soyad=%s, sinif=%s, sube=%s WHERE id=%s",
-                        (r.ad_soyad, int(r.sinif), r.sube, row["id"]),
+                        (r.ad_soyad, int(r.sinif), r.sube, row_id),
                     )
                     updated += 1
                     continue
                 c.execute(
                     "INSERT INTO students (ogrenci_no, ad_soyad, sinif, sube) VALUES (%s,%s,%s,%s)",
                     (no, r.ad_soyad, int(r.sinif), r.sube),
-                    )
+                )
                 added += 1
             else:
                 row = c.execute(
@@ -600,14 +602,20 @@ def import_students(df, replace=False):
                     (r.ad_soyad, int(r.sinif), r.sube),
                 ).fetchone()
                 if row:
-                    arch += int(row["arsiv"] or 0)
+                    arsiv_val = row["arsiv"] if hasattr(row, "keys") or isinstance(row, dict) else row[1]
+                    arch += int(arsiv_val or 0)
                     skipped += 1
                     continue
                 cur = c.execute(
                     "INSERT INTO students (ad_soyad, sinif, sube) VALUES (%s,%s,%s) RETURNING id",
                     (r.ad_soyad, int(r.sinif), r.sube),
                 )
-                c.execute("UPDATE students SET ogrenci_no=%s WHERE id="%s, (f"OG{cur.lastrowid:04d}", cur.lastrowid))
+                new_row = cur.fetchone()
+                new_id = new_row[0] if not isinstance(new_row, dict) and not hasattr(new_row, "keys") else new_row["id"]
+                c.execute(
+                    "UPDATE students SET ogrenci_no=%s WHERE id=%s",
+                    (f"OG{new_id:04d}", new_id),
+                )
                 added += 1
     return added, updated, skipped, arch
 

@@ -596,7 +596,7 @@ def import_students(df, replace=False):
                 added += 1
             else:
                 row = c.execute(
-                    "SELECT id, arsiv FROM students WHERE ad_soyad=? AND sinif=? AND sube=?",
+                    "SELECT id, arsiv FROM students WHERE ad_soyad=%s AND sinif=%s AND sube=%s",
                     (r.ad_soyad, int(r.sinif), r.sube),
                 ).fetchone()
                 if row:
@@ -604,10 +604,10 @@ def import_students(df, replace=False):
                     skipped += 1
                     continue
                 cur = c.execute(
-                    "INSERT INTO students (ad_soyad, sinif, sube) VALUES (?,?,?)",
+                    "INSERT INTO students (ad_soyad, sinif, sube) VALUES (%s,%s,%s) RETURNING id",
                     (r.ad_soyad, int(r.sinif), r.sube),
                 )
-                c.execute("UPDATE students SET ogrenci_no=? WHERE id=?", (f"OG{cur.lastrowid:04d}", cur.lastrowid))
+                c.execute("UPDATE students SET ogrenci_no=%s WHERE id="%s, (f"OG{cur.lastrowid:04d}", cur.lastrowid))
                 added += 1
     return added, updated, skipped, arch
 

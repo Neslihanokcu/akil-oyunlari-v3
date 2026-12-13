@@ -580,19 +580,19 @@ def import_students(df, replace=False):
         for r in df.itertuples(index=False):
             no = (r.ogrenci_no or "").strip()
             if no:
-                row = c.execute("SELECT id, arsiv FROM students WHERE ogrenci_no=?", (no,)).fetchone()
+                row = c.execute("SELECT id, arsiv FROM students WHERE ogrenci_no=%s", (no,)).fetchone()
                 if row:
                     arch += int(row["arsiv"] or 0)
                     c.execute(
-                        "UPDATE students SET ad_soyad=?, sinif=?, sube=? WHERE id=?",
+                        "UPDATE students SET ad_soyad=%s, sinif=%s, sube=%s WHERE id=%s",
                         (r.ad_soyad, int(r.sinif), r.sube, row["id"]),
                     )
                     updated += 1
                     continue
                 c.execute(
-                    "INSERT INTO students (ogrenci_no, ad_soyad, sinif, sube) VALUES (?,?,?,?)",
+                    "INSERT INTO students (ogrenci_no, ad_soyad, sinif, sube) VALUES (%s,%s,%s,%s)",
                     (no, r.ad_soyad, int(r.sinif), r.sube),
-                )
+                    )
                 added += 1
             else:
                 row = c.execute(
